@@ -87,6 +87,7 @@ BEGIN
         FROM   penguin  pg
         JOIN   animal   a  ON pg.animal_id = a.animal_id
         WHERE  a.zoo_id    = v_zoo_id
+          AND  a.is_alive   = TRUE
           AND  pg.is_leader = TRUE;
 
         IF v_leaders_exist > 0 THEN
