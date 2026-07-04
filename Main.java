@@ -294,6 +294,8 @@ public class Main {
         if (numOfDeadAnimals > 0) {
             System.out.println(numOfDeadAnimals + " left the zoo :( .");
         }
+        // sync to DB – trigger trg_animal_auto_die handles deaths automatically
+        dao.ageAllAnimals();
     }
 
     //-------Exception------

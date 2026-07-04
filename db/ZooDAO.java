@@ -283,6 +283,26 @@ public class ZooDAO {
         }
     }
 
+    /**
+     * Ages ALL living animals in the DB by 1 year, each with a random
+     * happiness decrease (15–30), matching the Java Animal.ageOneYear() logic.
+     * The trigger trg_animal_auto_die handles deaths automatically.
+     */
+    public int ageAllAnimals() {
+        String sql = "UPDATE animal SET age = age + 1, " +
+                     "happiness = GREATEST(0, happiness - (15 + floor(random() * 16)::int)) " +
+                     "WHERE is_alive = TRUE";
+        try (Connection c  = DBConnection.getConnection();
+             Statement  st = c.createStatement()) {
+            int rows = st.executeUpdate(sql);
+            System.out.printf("[DB] Aged %d living animal(s) by one year.%n", rows);
+            return rows;
+        } catch (SQLException e) {
+            System.err.println("[DB] ageAllAnimals error: " + e.getMessage());
+            return 0;
+        }
+    }
+
     /** Resets happiness to 100 after feeding (mirrors resetAnimalHappiness()). */
     public void feedAnimal(int animalId) {
         updateHappiness(animalId, 100);
