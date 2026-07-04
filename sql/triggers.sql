@@ -106,32 +106,57 @@ EXECUTE FUNCTION fn_penguin_single_leader();
 
 
 -- ──────────────────────────────────────────────────────────────
---  TRIGGER 3: trg_feeding_auto_total
+--  TRIGGER 3: trg_promote_penguin_leader
 --
---  WHEN:    BEFORE INSERT on feeding_event
---  WHY:     The Java feedZooAnimals() method sums food_amount for
---           every living animal.  If the application passes
---           total_food = 0 (or forgets to compute it), the trigger
---           automatically calculates the correct total from the
---           current DB state.  This guarantees the feeding_event
---           record is always accurate, even if the Java program
---           evolves and forgets to send the total.
+--  WHEN:    AFTER UPDATE on animal
+--  WHY:     When the penguin leader dies (is_alive changes from
+--           TRUE to FALSE), the zoo needs a new leader.
+--           This trigger automatically promotes the tallest
+--           remaining alive penguin in the same zoo to leader,
+--           mirroring the Java handlePenguinLeader() logic.
+--           Without this trigger, a direct SQL update that kills
+--           the leader would leave the zoo without one.
 -- ──────────────────────────────────────────────────────────────
 
-CREATE OR REPLACE FUNCTION fn_feeding_auto_total()
+CREATE OR REPLACE FUNCTION fn_promote_penguin_leader()
 RETURNS TRIGGER AS $$
+DECLARE
+    v_was_leader  BOOLEAN;
+    v_new_leader  INT;
 BEGIN
-    NEW.total_food := (
-        SELECT COALESCE(SUM(a.food_amount), 0)
-        FROM   animal a
-        WHERE  a.zoo_id   = NEW.zoo_id
-          AND  a.is_alive  = TRUE
-    );
-    RETURN NEW;
+    IF OLD.is_alive = TRUE AND NEW.is_alive = FALSE THEN
+
+        SELECT pg.is_leader INTO v_was_leader
+        FROM   penguin pg
+        WHERE  pg.animal_id = NEW.animal_id;
+
+        IF v_was_leader THEN
+            SELECT pg.penguin_id INTO v_new_leader
+            FROM   penguin pg
+            JOIN   animal  a ON pg.animal_id = a.animal_id
+            WHERE  a.zoo_id   = NEW.zoo_id
+              AND  a.is_alive  = TRUE
+              AND  pg.penguin_id != (
+                    SELECT penguin_id FROM penguin WHERE animal_id = NEW.animal_id
+              )
+            ORDER BY pg.height DESC
+            LIMIT 1;
+
+            IF v_new_leader IS NOT NULL THEN
+                UPDATE penguin SET is_leader = TRUE
+                WHERE  penguin_id = v_new_leader;
+            END IF;
+
+            UPDATE penguin SET is_leader = FALSE
+            WHERE  animal_id = NEW.animal_id;
+        END IF;
+    END IF;
+
+    RETURN NULL;
 END;
 $$ LANGUAGE plpgsql;
 
-CREATE TRIGGER trg_feeding_auto_total
-BEFORE INSERT ON feeding_event
+CREATE TRIGGER trg_promote_penguin_leader
+AFTER UPDATE ON animal
 FOR EACH ROW
-EXECUTE FUNCTION fn_feeding_auto_total();
+EXECUTE FUNCTION fn_promote_penguin_leader();
