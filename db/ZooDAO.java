@@ -326,15 +326,16 @@ public class ZooDAO {
     }
 
     /**
-     * Logs a feeding event.  The trigger trg_feeding_auto_total will
-     * override the total_food value, so we pass 0.
+     * Logs a feeding event, calculating total_food from all living animals.
      */
     public void logFeedingEvent(int zooId, String notes) {
-        String sql = "INSERT INTO feeding_event (zoo_id, total_food, notes) VALUES (?, 0, ?)";
+        String sql = "INSERT INTO feeding_event (zoo_id, total_food, notes) " +
+                     "VALUES (?, (SELECT COALESCE(SUM(food_amount),0) FROM animal WHERE zoo_id=? AND is_alive=TRUE), ?)";
         try (Connection c  = DBConnection.getConnection();
              PreparedStatement ps = c.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS)) {
             ps.setInt(1, zooId);
-            ps.setString(2, notes);
+            ps.setInt(2, zooId);
+            ps.setString(3, notes);
             ps.executeUpdate();
             ResultSet keys = ps.getGeneratedKeys();
             if (keys.next())
